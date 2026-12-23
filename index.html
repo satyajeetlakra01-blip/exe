@@ -1084,6 +1084,60 @@
       color: var(--cyan);
     }
 
+    .join-hint.err {
+      color: var(--rose);
+    }
+
+    .pw-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .pw-wrap .modal-input {
+      padding-right: 60px;
+    }
+
+    .pw-toggle {
+      position: absolute;
+      right: 10px;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 700;
+      cursor: pointer;
+      padding: 4px 6px;
+    }
+
+    .pw-toggle:hover {
+      color: var(--text);
+    }
+
+    .cloud-pill {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .cloud-pill.ok {
+      color: var(--emerald);
+      border-color: rgba(46, 242, 164, 0.35);
+      background: rgba(46, 242, 164, 0.08);
+    }
+
+    .cloud-pill.warn {
+      color: var(--amber);
+      border-color: rgba(248, 193, 70, 0.35);
+      background: rgba(248, 193, 70, 0.08);
+    }
+
     .active-user-name {
       font-size: 0.8rem;
       font-weight: 800;
@@ -1148,6 +1202,7 @@
         </svg>
         Activity
       </a>
+      <span id="cloudPill" class="cloud-pill" title="Cloud sync status">Local</span>
       <span id="fpsBadge" class="fps-badge">-- FPS</span>
       <div id="status" class="status-pill">Idle — Ready</div>
     </div>
@@ -1324,9 +1379,13 @@
         <h1 id="joinTitle">Enter your exact name</h1>
         <p style="margin-top:6px;">If you've joined before, your saved reps, per-exercise history, and streak open right away. Otherwise, a fresh profile is created for you.</p>
       </div>
-      <input id="joinNameInput" class="modal-input" type="text" maxlength="32" placeholder="Exact name (case-sensitive)" autocomplete="off" />
-      <div id="joinHint" class="join-hint">Type your exact name to continue.</div>
-      <button id="joinSubmitBtn" type="button" class="action-btn btn-primary" style="width:100%;">Join / Open My Data</button>
+      <input id="joinNameInput" class="modal-input" type="text" maxlength="32" placeholder="Exact name (case-sensitive)" autocomplete="username" />
+      <div class="pw-wrap">
+        <input id="joinPasswordInput" class="modal-input" type="password" maxlength="64" placeholder="Password (min 4 characters)" autocomplete="current-password" />
+        <button id="togglePwBtn" type="button" class="pw-toggle">Show</button>
+      </div>
+      <div id="joinHint" class="join-hint">Type your exact name and password to continue.</div>
+      <button id="joinSubmitBtn" type="button" class="action-btn btn-primary" style="width:100%;">Verify &amp; Open My Data</button>
     </div>
   </div>
 
@@ -1336,6 +1395,7 @@
       PoseLandmarker,
       DrawingUtils
     } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+    import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
 
     const video = document.getElementById("video");
     const canvas = document.getElementById("overlay");
@@ -1355,8 +1415,11 @@
     const switchUserBtn = document.getElementById("switchUserBtn");
     const joinGate = document.getElementById("joinGate");
     const joinNameInput = document.getElementById("joinNameInput");
+    const joinPasswordInput = document.getElementById("joinPasswordInput");
+    const togglePwBtn = document.getElementById("togglePwBtn");
     const joinHintEl = document.getElementById("joinHint");
     const joinSubmitBtn = document.getElementById("joinSubmitBtn");
+    const cloudPillEl = document.getElementById("cloudPill");
     const motionFillEl = document.getElementById("motionFill");
     const motionPctEl = document.getElementById("motionPct");
     const formBadgeEl = document.getElementById("formBadge");
@@ -1547,13 +1610,82 @@
       candidateFrames = 0;
     }
 
-    // Persistent per-person & per-exercise storage
-    // Exact-name join flow keeps each person's data behind their exact name.
-    // Supabase-ready config (fill SUPABASE_ANON_KEY with your public anon/publishable key to enable cloud sync)
+    // Persistent per-person & per-exercise storage with Supabase cloud sync & salted SHA-256 passwords
     const SUPABASE_URL = "https://mhxzvnlwdcbckdjptsks.supabase.co";
-    const SUPABASE_ANON_KEY = "";
+    const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_K7H4XngqNmNxwtYHxKQPRw_-SVwxyuo";
     const STORAGE_KEY = "repcounter_ai_history_v1";
     const PROFILES_KEY = "repcounter_ai_profiles_v1";
+    const MEMBERS_TABLE = "pulserep_members";
+
+    let supabase = null;
+    try {
+      supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    } catch (_) {}
+
+    let syncTimer = null;
+    function setCloudStatus(text, mode = "") {
+      cloudPillEl.textContent = text;
+      cloudPillEl.className = "cloud-pill" + (mode ? " " + mode : "");
+    }
+
+    function randomSalt() {
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function hashPassword(salt, password) {
+      const enc = new TextEncoder().encode(`${salt}:${password}`);
+      const buf = await crypto.subtle.digest("SHA-256", enc);
+      return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function fetchCloudMember(name) {
+      if (!supabase) return { status: "offline", data: null };
+      try {
+        const { data, error } = await supabase
+          .from(MEMBERS_TABLE)
+          .select("name, pw_salt, pw_hash, history, by_exercise")
+          .eq("name", name)
+          .maybeSingle();
+        if (error) {
+          setCloudStatus("Local (SQL setup needed)", "warn");
+          return { status: "error", data: null, error };
+        }
+        setCloudStatus("☁ Cloud Synced", "ok");
+        return { status: "ok", data: data || null };
+      } catch (_) {
+        setCloudStatus("Local (Offline)", "warn");
+        return { status: "offline", data: null };
+      }
+    }
+
+    async function pushCloudMember(name) {
+      if (!supabase || !name || !store.profiles[name]) return;
+      const p = store.profiles[name];
+      try {
+        const { error } = await supabase.from(MEMBERS_TABLE).upsert({
+          name,
+          pw_salt: p.pwSalt || "",
+          pw_hash: p.pwHash || "",
+          history: p.history || {},
+          by_exercise: p.byExercise || {},
+          updated_at: new Date().toISOString()
+        });
+        if (error) {
+          setCloudStatus("Local (SQL setup needed)", "warn");
+        } else {
+          setCloudStatus("☁ Cloud Synced", "ok");
+        }
+      } catch (_) {
+        setCloudStatus("Local (Offline)", "warn");
+      }
+    }
+
+    function scheduleCloudSync(name = store.activeProfile) {
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => pushCloudMember(name), 700);
+    }
 
     function dateKey(d = new Date()) {
       const y = d.getFullYear();
@@ -1650,6 +1782,7 @@
       if (!joined) {
         joinGate.classList.add("open");
         joinNameInput.value = "";
+        joinPasswordInput.value = "";
         updateJoinHint();
         setTimeout(() => joinNameInput.focus(), 40);
       } else {
@@ -1661,19 +1794,25 @@
       const exact = joinNameInput.value.trim();
       if (!exact) {
         joinHintEl.className = "join-hint";
-        joinHintEl.textContent = "Type your exact name to continue.";
-        joinSubmitBtn.textContent = "Join / Open My Data";
+        joinHintEl.textContent = "Type your exact name and password to continue.";
+        joinSubmitBtn.textContent = "Verify & Open My Data";
         return;
       }
       if (Object.prototype.hasOwnProperty.call(store.profiles, exact)) {
-        const total = Object.values(store.profiles[exact].history || {}).reduce((a, b) => a + b, 0);
-        joinHintEl.className = "join-hint found";
-        joinHintEl.textContent = `✓ Joined member found (${total} total reps) — opening your data`;
-        joinSubmitBtn.textContent = `Open ${exact}'s Page`;
+        const p = store.profiles[exact];
+        if (p.pwHash) {
+          joinHintEl.className = "join-hint found";
+          joinHintEl.textContent = "Existing member — enter your password to unlock your data.";
+          joinSubmitBtn.textContent = `Unlock ${exact}'s Page`;
+        } else {
+          joinHintEl.className = "join-hint found";
+          joinHintEl.textContent = "Existing member (no password yet) — set a password to lock your data.";
+          joinSubmitBtn.textContent = `Protect & Open ${exact}`;
+        }
       } else {
         joinHintEl.className = "join-hint new";
-        joinHintEl.textContent = "New name — a fresh profile will be created for you";
-        joinSubmitBtn.textContent = `Join as ${exact}`;
+        joinHintEl.textContent = "New member or cloud account — enter password to join/sync.";
+        joinSubmitBtn.textContent = `Continue as ${exact}`;
       }
     }
 
@@ -1791,6 +1930,7 @@
       p.byExercise[today][exKey] = (p.byExercise[today][exKey] || 0) + 1;
       p.history[today] = (p.history[today] || 0) + 1;
       saveStore(store);
+      scheduleCloudSync(store.activeProfile);
 
       syncRepDisplay();
       repCountEl.classList.remove("pop");
@@ -1827,6 +1967,7 @@
       if (remaining > 0) p.history[today] = remaining;
       else delete p.history[today];
       saveStore(store);
+      scheduleCloudSync(store.activeProfile);
       resetTrackingState();
       syncRepDisplay();
       renderStreak();
@@ -2374,27 +2515,102 @@
       syncRepDisplay();
     }
 
-    function joinWithExactName() {
+    async function joinWithExactName() {
       const exact = joinNameInput.value.trim();
+      const password = joinPasswordInput.value;
       if (!exact) {
-        joinHintEl.className = "join-hint";
+        joinHintEl.className = "join-hint err";
         joinHintEl.textContent = "Please enter your exact name.";
         joinNameInput.focus();
         return;
       }
-      const cleanName = exact.slice(0, 32);
-      const isExisting = Object.prototype.hasOwnProperty.call(store.profiles, cleanName);
-      if (!isExisting) {
-        store.profiles[cleanName] = { history: {}, byExercise: {} };
+      if (password.length < 4) {
+        joinHintEl.className = "join-hint err";
+        joinHintEl.textContent = "Password must be at least 4 characters.";
+        joinPasswordInput.focus();
+        return;
       }
-      store.activeProfile = cleanName;
-      store.sessionJoined = true;
-      saveStore(store);
-      renderProfiles();
-      renderStreak();
-      resetTrackingState();
-      syncRepDisplay();
-      setStatus(isExisting ? `Welcome back, ${cleanName}` : `Joined as ${cleanName}`);
+
+      const cleanName = exact.slice(0, 32);
+      joinSubmitBtn.disabled = true;
+      joinHintEl.className = "join-hint";
+      joinHintEl.textContent = "Verifying...";
+
+      try {
+        // Check Supabase cloud record first (if SQL table is ready)
+        const cloud = await fetchCloudMember(cleanName);
+        const localProf = store.profiles[cleanName] || null;
+        const cloudProf = cloud.data;
+
+        if (cloudProf && cloudProf.pw_hash) {
+          const checkHash = await hashPassword(cloudProf.pw_salt || "", password);
+          if (checkHash !== cloudProf.pw_hash) {
+            joinHintEl.className = "join-hint err";
+            joinHintEl.textContent = "Incorrect password for this member.";
+            joinPasswordInput.value = "";
+            joinPasswordInput.focus();
+            return;
+          }
+          // Verified against cloud — sync into local store (keeping max per day so no reps are lost)
+          const mergedHist = { ...(localProf?.history || {}) };
+          Object.entries(cloudProf.history || {}).forEach(([d, v]) => {
+            mergedHist[d] = Math.max(mergedHist[d] || 0, v || 0);
+          });
+          const mergedEx = { ...(localProf?.byExercise || {}) };
+          Object.entries(cloudProf.by_exercise || {}).forEach(([d, map]) => {
+            mergedEx[d] = { ...(mergedEx[d] || {}) };
+            Object.entries(map || {}).forEach(([ex, v]) => {
+              mergedEx[d][ex] = Math.max(mergedEx[d][ex] || 0, v || 0);
+            });
+          });
+          store.profiles[cleanName] = {
+            pwSalt: cloudProf.pw_salt,
+            pwHash: cloudProf.pw_hash,
+            history: mergedHist,
+            byExercise: mergedEx
+          };
+          setStatus(`Welcome back, ${cleanName}`);
+        } else if (localProf && localProf.pwHash) {
+          const checkHash = await hashPassword(localProf.pwSalt || "", password);
+          if (checkHash !== localProf.pwHash) {
+            joinHintEl.className = "join-hint err";
+            joinHintEl.textContent = "Incorrect password for this member.";
+            joinPasswordInput.value = "";
+            joinPasswordInput.focus();
+            return;
+          }
+          setStatus(`Welcome back, ${cleanName}`);
+        } else if (localProf) {
+          // Existing legacy profile (e.g., satyajeet) — lock it with the new password
+          const salt = randomSalt();
+          localProf.pwSalt = salt;
+          localProf.pwHash = await hashPassword(salt, password);
+          store.profiles[cleanName] = localProf;
+          setStatus(`Password set for ${cleanName}`);
+        } else {
+          // Brand-new member
+          const salt = randomSalt();
+          const hash = await hashPassword(salt, password);
+          store.profiles[cleanName] = {
+            pwSalt: salt,
+            pwHash: hash,
+            history: {},
+            byExercise: {}
+          };
+          setStatus(`Joined as ${cleanName}`);
+        }
+
+        store.activeProfile = cleanName;
+        store.sessionJoined = true;
+        saveStore(store);
+        await pushCloudMember(cleanName);
+        renderProfiles();
+        renderStreak();
+        resetTrackingState();
+        syncRepDisplay();
+      } finally {
+        joinSubmitBtn.disabled = false;
+      }
     }
 
     switchUserBtn.addEventListener("click", () => {
@@ -2404,9 +2620,18 @@
       renderProfiles();
     });
 
+    togglePwBtn.addEventListener("click", () => {
+      const showing = joinPasswordInput.type === "text";
+      joinPasswordInput.type = showing ? "password" : "text";
+      togglePwBtn.textContent = showing ? "Show" : "Hide";
+    });
+
     joinNameInput.addEventListener("input", updateJoinHint);
     joinSubmitBtn.addEventListener("click", joinWithExactName);
     joinNameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") joinPasswordInput.focus();
+    });
+    joinPasswordInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") joinWithExactName();
     });
 
