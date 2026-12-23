@@ -730,6 +730,98 @@
       font-size: 0.74rem;
       color: var(--muted);
     }
+
+    .join-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background:
+        radial-gradient(620px 420px at 30% 15%, rgba(46, 242, 164, 0.14), transparent 65%),
+        rgba(5, 8, 15, 0.96);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .join-gate.open {
+      display: flex;
+    }
+
+    .join-card {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(15, 22, 36, 0.94);
+      border: 1px solid var(--border-hi);
+      border-radius: 24px;
+      padding: 28px 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 32px 72px rgba(0, 0, 0, 0.65);
+    }
+
+    .join-card h1 {
+      font-size: 1.4rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+
+    .join-card p {
+      font-size: 0.86rem;
+      color: var(--text-2);
+      line-height: 1.5;
+    }
+
+    .join-input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-hi);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.94rem;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .join-input:focus {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 3px rgba(46, 242, 164, 0.14);
+    }
+
+    .join-hint {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .join-hint.found { color: var(--emerald); }
+    .join-hint.new { color: var(--cyan); }
+
+    .active-user-name {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--text);
+      padding: 0 4px;
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .switch-btn {
+      background: rgba(46, 242, 164, 0.14);
+      color: var(--emerald);
+      border: 1px solid rgba(46, 242, 164, 0.32);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-family: inherit;
+      font-size: 0.7rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -747,9 +839,10 @@
     </a>
 
     <div class="header-right">
-      <div class="profile-bar" title="Switch person">
+      <div class="profile-bar" title="Active member">
         <span aria-hidden="true">👤</span>
-        <select id="profileSelect" class="profile-select" aria-label="Select person"></select>
+        <span id="activeUserLabel" class="active-user-name">—</span>
+        <button id="switchUserBtn" type="button" class="switch-btn">Switch</button>
       </div>
       <button id="exportBtn" type="button" class="nav-btn">Export JSON</button>
       <label for="importInput" class="nav-btn" style="cursor:pointer;">Import JSON</label>
@@ -853,6 +946,16 @@
     PulseRep Activity Graph — 100% private &amp; local. Export JSON anytime to back up your workout history.
   </footer>
 
+  <div id="joinGate" class="join-gate" role="dialog" aria-modal="true" aria-labelledby="joinTitle">
+    <div class="join-card">
+      <h1 id="joinTitle">Enter your exact name</h1>
+      <p>Type your exact name to open your personal rep contribution graph and workout history.</p>
+      <input id="joinNameInput" class="join-input" type="text" maxlength="32" placeholder="Exact name (case-sensitive)" autocomplete="off" />
+      <div id="joinHint" class="join-hint">Type your exact name to continue.</div>
+      <button id="joinSubmitBtn" type="button" class="nav-btn primary" style="justify-content:center;padding:12px 16px;">Join / Open My Data</button>
+    </div>
+  </div>
+
   <script>
     const STORAGE_KEY = "repcounter_ai_history_v1";
     const PROFILES_KEY = "repcounter_ai_profiles_v1";
@@ -868,7 +971,12 @@
       jumping_jack: { label: "Jumping Jacks", color: "#f472b6" }
     };
 
-    const profileSelect = document.getElementById("profileSelect");
+    const activeUserLabelEl = document.getElementById("activeUserLabel");
+    const switchUserBtn = document.getElementById("switchUserBtn");
+    const joinGate = document.getElementById("joinGate");
+    const joinNameInput = document.getElementById("joinNameInput");
+    const joinHintEl = document.getElementById("joinHint");
+    const joinSubmitBtn = document.getElementById("joinSubmitBtn");
     const exportBtn = document.getElementById("exportBtn");
     const importInput = document.getElementById("importInput");
     const pageTitleEl = document.getElementById("pageTitle");
@@ -1034,16 +1142,37 @@
     }
 
     function renderProfiles() {
-      const names = Object.keys(store.profiles);
-      profileSelect.innerHTML = "";
-      names.forEach((name) => {
-        const opt = document.createElement("option");
-        opt.value = name;
-        opt.textContent = name;
-        if (name === store.activeProfile) opt.selected = true;
-        profileSelect.appendChild(opt);
-      });
-      pageTitleEl.textContent = `${store.activeProfile}'s Rep Contributions`;
+      const joined = Boolean(store.sessionJoined && store.activeProfile && store.profiles[store.activeProfile]);
+      activeUserLabelEl.textContent = joined ? store.activeProfile : "Not joined";
+      pageTitleEl.textContent = joined ? `${store.activeProfile}'s Rep Contributions` : "Your Rep Contributions";
+      if (!joined) {
+        joinGate.classList.add("open");
+        joinNameInput.value = "";
+        updateJoinHint();
+        setTimeout(() => joinNameInput.focus(), 40);
+      } else {
+        joinGate.classList.remove("open");
+      }
+    }
+
+    function updateJoinHint() {
+      const exact = joinNameInput.value.trim();
+      if (!exact) {
+        joinHintEl.className = "join-hint";
+        joinHintEl.textContent = "Type your exact name to continue.";
+        joinSubmitBtn.textContent = "Join / Open My Data";
+        return;
+      }
+      if (Object.prototype.hasOwnProperty.call(store.profiles, exact)) {
+        const total = Object.values(store.profiles[exact].history || {}).reduce((a, b) => a + b, 0);
+        joinHintEl.className = "join-hint found";
+        joinHintEl.textContent = `✓ Joined member found (${total} total reps) — opening your data`;
+        joinSubmitBtn.textContent = `Open ${exact}'s Page`;
+      } else {
+        joinHintEl.className = "join-hint new";
+        joinHintEl.textContent = "New name — a fresh profile will be created for you";
+        joinSubmitBtn.textContent = `Join as ${exact}`;
+      }
     }
 
     function renderFilters() {
@@ -1291,10 +1420,32 @@
       renderActivityFeed();
     }
 
-    profileSelect.addEventListener("change", () => {
-      store.activeProfile = profileSelect.value;
+    function joinWithExactName() {
+      const exact = joinNameInput.value.trim();
+      if (!exact) {
+        joinNameInput.focus();
+        return;
+      }
+      const cleanName = exact.slice(0, 32);
+      if (!Object.prototype.hasOwnProperty.call(store.profiles, cleanName)) {
+        store.profiles[cleanName] = { history: {}, byExercise: {} };
+      }
+      store.activeProfile = cleanName;
+      store.sessionJoined = true;
       saveStore(store);
       renderAll();
+    }
+
+    switchUserBtn.addEventListener("click", () => {
+      store.sessionJoined = false;
+      saveStore(store);
+      renderProfiles();
+    });
+
+    joinNameInput.addEventListener("input", updateJoinHint);
+    joinSubmitBtn.addEventListener("click", joinWithExactName);
+    joinNameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") joinWithExactName();
     });
 
     exportBtn.addEventListener("click", () => {
