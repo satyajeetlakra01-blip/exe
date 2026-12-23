@@ -1032,6 +1032,13 @@
       try {
         const parsed = JSON.parse(localStorage.getItem(PROFILES_KEY));
         if (parsed && parsed.profiles && Object.keys(parsed.profiles).length > 0) {
+          // Migrate legacy "Me" profile to "satyajeet" without losing any reps
+          if (parsed.profiles.Me && !parsed.profiles.satyajeet) {
+            parsed.profiles.satyajeet = parsed.profiles.Me;
+            delete parsed.profiles.Me;
+            if (parsed.activeProfile === "Me") parsed.activeProfile = "satyajeet";
+            saveStore(parsed);
+          }
           if (!parsed.activeProfile || !parsed.profiles[parsed.activeProfile]) {
             parsed.activeProfile = Object.keys(parsed.profiles)[0];
           }
@@ -1040,9 +1047,10 @@
       } catch (_) {}
       const legacy = loadLegacyHistory();
       const store = {
-        activeProfile: "Me",
+        activeProfile: "satyajeet",
+        sessionJoined: false,
         profiles: {
-          Me: {
+          satyajeet: {
             history: { ...legacy },
             byExercise: {}
           }
@@ -1050,7 +1058,7 @@
       };
       const today = dateKey();
       if (legacy[today] > 0) {
-        store.profiles.Me.byExercise[today] = { curl: legacy[today] };
+        store.profiles.satyajeet.byExercise[today] = { curl: legacy[today] };
       }
       return store;
     }
@@ -1058,8 +1066,9 @@
     function saveStore(next) {
       try {
         localStorage.setItem(PROFILES_KEY, JSON.stringify(next));
-        if (next.profiles.Me && next.profiles.Me.history) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(next.profiles.Me.history));
+        const owner = next.profiles.satyajeet || next.profiles.Me;
+        if (owner && owner.history) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(owner.history));
         }
       } catch (_) {}
     }

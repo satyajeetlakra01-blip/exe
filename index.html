@@ -1574,6 +1574,13 @@
       try {
         const parsed = JSON.parse(localStorage.getItem(PROFILES_KEY));
         if (parsed && parsed.profiles && Object.keys(parsed.profiles).length > 0) {
+          // Migrate legacy "Me" profile to "satyajeet" without losing any reps
+          if (parsed.profiles.Me && !parsed.profiles.satyajeet) {
+            parsed.profiles.satyajeet = parsed.profiles.Me;
+            delete parsed.profiles.Me;
+            if (parsed.activeProfile === "Me") parsed.activeProfile = "satyajeet";
+            saveStore(parsed);
+          }
           if (!parsed.activeProfile || !parsed.profiles[parsed.activeProfile]) {
             parsed.activeProfile = Object.keys(parsed.profiles)[0];
           }
@@ -1582,9 +1589,10 @@
       } catch (_) {}
       const legacy = loadLegacyHistory();
       const store = {
-        activeProfile: "Me",
+        activeProfile: "satyajeet",
+        sessionJoined: false,
         profiles: {
-          Me: {
+          satyajeet: {
             history: { ...legacy },
             byExercise: {}
           }
@@ -1593,7 +1601,7 @@
       // Also surface today's migrated reps under the default exercise so they stay visible immediately
       const today = dateKey();
       if (legacy[today] > 0) {
-        store.profiles.Me.byExercise[today] = { curl: legacy[today] };
+        store.profiles.satyajeet.byExercise[today] = { curl: legacy[today] };
       }
       saveStore(store);
       return store;
@@ -1602,8 +1610,9 @@
     function saveStore(store) {
       try {
         localStorage.setItem(PROFILES_KEY, JSON.stringify(store));
-        if (store.profiles.Me && store.profiles.Me.history) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(store.profiles.Me.history));
+        const owner = store.profiles.satyajeet || store.profiles.Me;
+        if (owner && owner.history) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(owner.history));
         }
       } catch (_) {}
     }
