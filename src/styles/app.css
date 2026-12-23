@@ -321,6 +321,56 @@ a:focus-visible {
   border-color: rgba(234, 179, 8, 0.5);
 }
 
+/* On-camera 1-second rep pop-up so user never needs to look away */
+.cam-rep-pop {
+  position: absolute;
+  top: 56px;
+  left: 16px;
+  z-index: 4;
+  pointer-events: none;
+  background: rgba(12, 14, 18, 0.9);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: camRepFade 1s ease-out forwards;
+}
+
+.cam-rep-num {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.cam-rep-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cam-rep-ex {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.cam-rep-muscle {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+@keyframes camRepFade {
+  0% { opacity: 0; transform: translateY(6px) scale(0.95); }
+  12% { opacity: 1; transform: translateY(0) scale(1); }
+  78% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-4px) scale(0.98); }
+}
+
 /* Exercise Dock */
 .card {
   background: var(--surface);

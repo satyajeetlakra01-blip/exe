@@ -25,6 +25,7 @@ export default function TrackerView({
   const [modelKey, setModelKey] = useState("lite");
   const [soundOn, setSoundOn] = useState(true);
   const [cameraRunning, setCameraRunning] = useState(false);
+  const [camRepToast, setCamRepToast] = useState(null);
 
   const [telemetry, setTelemetry] = useState({
     stage: "--",
@@ -52,14 +53,19 @@ export default function TrackerView({
   const exerciseRef = useRef(exerciseKey);
   const soundRef = useRef(soundOn);
   const onIncRef = useRef(onIncrementRep);
-
-  exerciseRef.current = exerciseKey;
-  soundRef.current = soundOn;
-  onIncRef.current = onIncrementRep;
+  const repFlashUntilRef = useRef(0);
+  const toastTimerRef = useRef(null);
 
   const today = dateKey();
   const todayExerciseMap = profile?.byExercise?.[today] || {};
   const activeReps = todayExerciseMap[exerciseKey] || 0;
+  const activeRepsRef = useRef(activeReps);
+
+  exerciseRef.current = exerciseKey;
+  soundRef.current = soundOn;
+  onIncRef.current = onIncrementRep;
+  activeRepsRef.current = activeReps;
+
   const totalToday = profile?.history?.[today] || 0;
   const streaks = useMemo(() => computeStreaks(profile?.history || {}), [profile?.history]);
 
@@ -162,6 +168,33 @@ export default function TrackerView({
     ctx.restore();
   }
 
+  function drawMuscleHighlight(ctx, w, h, lm, exKey, progress, now) {
+    const cfg = EXERCISES[exKey];
+    if (!cfg?.muscleSegments?.length) return;
+    const flashRemaining = Math.max(0, repFlashUntilRef.current - now);
+    const flashAlpha = flashRemaining > 0 ? flashRemaining / 950 : 0;
+    const engagementAlpha = progress > 0.55 ? (progress - 0.55) * 0.6 : 0;
+    const alpha = Math.max(flashAlpha, engagementAlpha);
+    if (alpha <= 0.02) return;
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = cfg.color || "#22c55e";
+    ctx.globalAlpha = Math.min(0.85, alpha * 0.85);
+    ctx.lineWidth = flashAlpha > 0 ? 16 : 11;
+
+    cfg.muscleSegments.forEach(([aIdx, bIdx]) => {
+      const a = lm[aIdx];
+      const b = lm[bIdx];
+      if (!isVisible(a) || !isVisible(b)) return;
+      ctx.beginPath();
+      ctx.moveTo(a.x * w, a.y * h);
+      ctx.lineTo(b.x * w, b.y * h);
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
   function startRenderLoop() {
     let lastVideoTime = -1;
     let frameTimes = [];
@@ -194,9 +227,22 @@ export default function TrackerView({
 
           const out = evaluatePoseFrame(trackerRef.current, lm, exKey, now);
           if (out.repCounted) {
+            repFlashUntilRef.current = now + 950;
+            const nextCount = activeRepsRef.current + 1;
+            const cfg = EXERCISES[exKey];
+            setCamRepToast({
+              id: now,
+              count: nextCount,
+              label: cfg.label,
+              muscle: cfg.muscle
+            });
+            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+            toastTimerRef.current = setTimeout(() => setCamRepToast(null), 1000);
             onIncRef.current(exKey);
             playBeep();
           }
+
+          drawMuscleHighlight(ctx, canvas.width, canvas.height, lm, exKey, out.progress, now);
 
           const stroke =
             out.formState === "bad" ? "#ef4444" : out.formState === "warn" ? "#eab308" : "#22c55e";
@@ -292,6 +338,7 @@ export default function TrackerView({
     return () => {
       runningRef.current = false;
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
     };
   }, []);
@@ -338,6 +385,15 @@ export default function TrackerView({
                 <span>{telemetry.hudFeedback}</span>
               </div>
               <div className="hud-side">{telemetry.sideLabel}</div>
+              {camRepToast && (
+                <div key={camRepToast.id} className="cam-rep-pop" aria-live="polite">
+                  <span className="cam-rep-num">#{camRepToast.count}</span>
+                  <div className="cam-rep-meta">
+                    <span className="cam-rep-ex">{camRepToast.label}</span>
+                    <span className="cam-rep-muscle">{camRepToast.muscle} lit</span>
+                  </div>
+                </div>
+              )}
               <div className={`hud-zone ${telemetry.zoneInside ? "inside" : "outside"}`}>
                 {telemetry.zoneInside ? zoneInfo.insideText : zoneInfo.outsideText}
               </div>
