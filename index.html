@@ -1,0 +1,2352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseRep — On-Device AI Workout &amp; Form Coach</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%2305080f'/%3E%3Cpath d='M16 34h10l6-14 8 24 5-10h7' fill='none' stroke='%232ef2a4' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #05080f;
+      --bg-elevated: #0b101b;
+      --glass: rgba(15, 22, 36, 0.72);
+      --glass-strong: rgba(18, 26, 42, 0.88);
+      --card: rgba(255, 255, 255, 0.032);
+      --card-hover: rgba(255, 255, 255, 0.06);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hi: rgba(255, 255, 255, 0.16);
+      --text: #f5f8ff;
+      --text-2: #b4c0d6;
+      --muted: #76849f;
+      --emerald: #2ef2a4;
+      --emerald-deep: #10c87d;
+      --emerald-dim: rgba(46, 242, 164, 0.12);
+      --cyan: #38bdf8;
+      --amber: #f8c146;
+      --amber-dim: rgba(248, 193, 70, 0.13);
+      --rose: #ff5d73;
+      --rose-dim: rgba(255, 93, 115, 0.13);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+    }
+
+    body {
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Subtle ambient studio glow */
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(110px);
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.5;
+    }
+
+    body::before {
+      width: 560px;
+      height: 560px;
+      top: -180px;
+      left: -120px;
+      background: radial-gradient(circle, rgba(46, 242, 164, 0.22), transparent 68%);
+    }
+
+    body::after {
+      width: 520px;
+      height: 520px;
+      top: -120px;
+      right: -140px;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.16), transparent 68%);
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 28px;
+      background: rgba(5, 8, 15, 0.76);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(46, 242, 164, 0.22), rgba(56, 189, 248, 0.12));
+      border: 1px solid rgba(46, 242, 164, 0.38);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 24px rgba(46, 242, 164, 0.18);
+    }
+
+    .brand-mark svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .brand-title {
+      font-size: 1.08rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.1;
+    }
+
+    .brand-title span {
+      background: linear-gradient(90deg, var(--emerald), var(--cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .brand-sub {
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: var(--muted);
+      display: block;
+      margin-top: 2px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .fps-badge {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-2);
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 999px;
+      display: none;
+    }
+
+    .fps-badge.visible {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .status-pill {
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--text-2);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+    }
+
+    .status-pill::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .status-pill.ready {
+      color: var(--emerald);
+      background: var(--emerald-dim);
+      border-color: rgba(46, 242, 164, 0.36);
+    }
+
+    .status-pill.ready::before {
+      background: var(--emerald);
+      box-shadow: 0 0 10px var(--emerald);
+      animation: livePulse 1.5s ease-in-out infinite;
+    }
+
+    .status-pill.error {
+      color: var(--rose);
+      background: var(--rose-dim);
+      border-color: rgba(255, 93, 115, 0.38);
+    }
+
+    .status-pill.error::before {
+      background: var(--rose);
+    }
+
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.82); }
+    }
+
+    /* Main Workspace Grid */
+    main {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      width: 100%;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 22px 28px 28px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 372px;
+      gap: 22px;
+      align-items: start;
+    }
+
+    @media (max-width: 1024px) {
+      main {
+        grid-template-columns: 1fr;
+        padding: 16px;
+      }
+      header {
+        padding: 12px 16px;
+      }
+    }
+
+    /* Left Stage Column */
+    .stage-col {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 26px;
+      overflow: hidden;
+      background:
+        radial-gradient(620px 360px at 50% 45%, rgba(46, 242, 164, 0.08), transparent 65%),
+        radial-gradient(500px 300px at 50% 80%, rgba(56, 189, 248, 0.06), transparent 70%),
+        #070b14;
+      border: 1px solid var(--border-hi);
+      box-shadow:
+        0 30px 70px rgba(0, 0, 0, 0.58),
+        inset 0 1px 0 rgba(255, 255, 255, 0.09);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video,
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    /* Idle overlay */
+    .placeholder {
+      position: relative;
+      z-index: 2;
+      max-width: 480px;
+      padding: 36px 28px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .hero-ring {
+      width: 72px;
+      height: 72px;
+      border-radius: 22px;
+      background: linear-gradient(135deg, rgba(46, 242, 164, 0.18), rgba(56, 189, 248, 0.1));
+      border: 1px solid rgba(46, 242, 164, 0.34);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 36px rgba(46, 242, 164, 0.18);
+    }
+
+    .hero-ring svg {
+      width: 34px;
+      height: 34px;
+      color: var(--emerald);
+    }
+
+    .placeholder h1 {
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.2;
+    }
+
+    .placeholder p {
+      color: var(--text-2);
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+
+    .privacy-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .mini-chip {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-2);
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--border);
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+
+    /* Floating camera HUD — no backdrop-filter on top of live video for max FPS */
+    .hud-badge {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      z-index: 4;
+      background: rgba(5, 8, 15, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 8px 15px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    }
+
+    .hud-badge.visible {
+      display: inline-flex;
+    }
+
+    #hudExercise {
+      color: var(--emerald);
+      font-weight: 800;
+    }
+
+    #hudFeedback {
+      color: var(--text);
+    }
+
+    .side-pill {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      z-index: 4;
+      background: rgba(5, 8, 15, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--text-2);
+      display: none;
+    }
+
+    .side-pill.visible {
+      display: inline-flex;
+    }
+
+    .zone-pill {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 4;
+      background: rgba(5, 8, 15, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-2);
+      display: none;
+      white-space: nowrap;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+      transition: all 0.2s ease;
+    }
+
+    .zone-pill.visible {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .zone-pill.inside {
+      color: var(--emerald);
+      border-color: rgba(46, 242, 164, 0.5);
+      background: rgba(5, 24, 17, 0.84);
+    }
+
+    .zone-pill.outside {
+      color: var(--amber);
+      border-color: rgba(248, 193, 70, 0.52);
+      background: rgba(28, 20, 6, 0.86);
+    }
+
+    /* Quick Exercise Selector Dock */
+    .exercise-dock {
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .dock-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .eyebrow {
+      font-size: 0.68rem;
+      font-weight: 800;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .tip-inline {
+      font-size: 0.78rem;
+      color: var(--text-2);
+      font-weight: 500;
+    }
+
+    .chip-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (max-width: 720px) {
+      .chip-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .ex-chip {
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text-2);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: all 0.16s ease;
+    }
+
+    .ex-chip:hover {
+      background: var(--card-hover);
+      border-color: var(--border-hi);
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+
+    .ex-chip.active {
+      background: linear-gradient(135deg, rgba(46, 242, 164, 0.16), rgba(56, 189, 248, 0.08));
+      border-color: rgba(46, 242, 164, 0.5);
+      color: var(--text);
+      box-shadow: 0 0 20px rgba(46, 242, 164, 0.12);
+    }
+
+    .ex-chip-cat {
+      font-size: 0.64rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .ex-chip.active .ex-chip-cat {
+      color: var(--emerald);
+    }
+
+    .ex-chip-name {
+      font-size: 0.84rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    /* Right Telemetry & Controls Panel */
+    .panel {
+      background: var(--glass-strong);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Hero Rep Card */
+    .rep-box {
+      position: relative;
+      border-radius: 20px;
+      padding: 20px 18px 18px;
+      text-align: center;
+      background:
+        radial-gradient(280px 150px at 50% -10%, rgba(46, 242, 164, 0.2), transparent 70%),
+        rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(46, 242, 164, 0.24);
+      overflow: hidden;
+    }
+
+    .rep-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+
+    .goal-tag {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.7rem;
+      color: var(--text-2);
+    }
+
+    .rep-count {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 4.8rem;
+      font-weight: 700;
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+      color: var(--emerald);
+      text-shadow: 0 0 38px rgba(46, 242, 164, 0.3);
+      margin: 4px 0 8px;
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .rep-count.pop {
+      transform: scale(1.15);
+    }
+
+    /* Live Rep Motion Meter */
+    .motion-meter-wrap {
+      margin: 8px 0 12px;
+      text-align: left;
+    }
+
+    .motion-meter-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .motion-track {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.07);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .motion-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      box-shadow: 0 0 14px rgba(46, 242, 164, 0.5);
+      transition: width 0.07s linear;
+    }
+
+    .form-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-2);
+      border: 1px solid var(--border);
+      transition: all 0.2s ease;
+    }
+
+    .form-pill.good {
+      color: var(--emerald);
+      background: var(--emerald-dim);
+      border-color: rgba(46, 242, 164, 0.45);
+    }
+
+    .form-pill.warn {
+      color: var(--amber);
+      background: var(--amber-dim);
+      border-color: rgba(248, 193, 70, 0.45);
+    }
+
+    .form-pill.bad {
+      color: var(--rose);
+      background: var(--rose-dim);
+      border-color: rgba(255, 93, 115, 0.45);
+    }
+
+    .form-cue {
+      margin-top: 7px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-2);
+      min-height: 1.2em;
+    }
+
+    /* Telemetry tiles */
+    .stage-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .mini-stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .mini-stat .val {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-top: 5px;
+      color: var(--text);
+    }
+
+    /* Streak card */
+    .streak-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 14px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .streak-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .streak-count {
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: var(--amber);
+      background: var(--amber-dim);
+      border: 1px solid rgba(248, 193, 70, 0.3);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .week-row {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 6px;
+    }
+
+    .day-pill {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .day-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+      display: grid;
+      place-items: center;
+      font-size: 0.78rem;
+      font-weight: 800;
+      transition: all 0.2s ease;
+    }
+
+    .day-pill.done .day-dot {
+      background: var(--emerald-dim);
+      border-color: rgba(46, 242, 164, 0.52);
+      color: var(--emerald);
+      box-shadow: 0 0 14px rgba(46, 242, 164, 0.14);
+    }
+
+    .day-pill.today .day-dot {
+      border-color: rgba(248, 193, 70, 0.75);
+      box-shadow: 0 0 0 2px rgba(248, 193, 70, 0.2);
+    }
+
+    .day-pill.today span {
+      color: var(--amber);
+    }
+
+    #streakSub {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    /* Controls */
+    .settings-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+
+    .model-select {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      border: 1px solid var(--border-hi);
+      border-radius: 9px;
+      padding: 6px 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .model-select option {
+      background: #0d1422;
+      color: var(--text);
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-2);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .toggle-label input {
+      accent-color: var(--emerald);
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button.action-btn {
+      font-family: inherit;
+      padding: 13px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--border-hi);
+      font-size: 0.92rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease, box-shadow 0.18s ease, background 0.18s ease;
+    }
+
+    button.action-btn:active {
+      transform: scale(0.975);
+    }
+
+    button.action-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      grid-column: 1 / -1;
+      background: linear-gradient(135deg, var(--emerald), #25e0c2);
+      color: #03150e;
+      border: none;
+      box-shadow: 0 10px 28px rgba(46, 242, 164, 0.28);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 14px 34px rgba(46, 242, 164, 0.4);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--card);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--card-hover);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    /* Profile switcher in header */
+    .profile-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 4px 6px 4px 10px;
+      border-radius: 999px;
+    }
+
+    .profile-icon {
+      font-size: 0.8rem;
+      opacity: 0.85;
+    }
+
+    .profile-select {
+      background: transparent;
+      color: var(--text);
+      border: none;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 3px 4px;
+      cursor: pointer;
+      outline: none;
+      max-width: 130px;
+    }
+
+    .profile-select option {
+      background: #0d1422;
+      color: var(--text);
+    }
+
+    .profile-btn {
+      background: rgba(46, 242, 164, 0.14);
+      color: var(--emerald);
+      border: 1px solid rgba(46, 242, 164, 0.32);
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-family: inherit;
+      font-size: 0.7rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .profile-btn:hover {
+      background: rgba(46, 242, 164, 0.24);
+    }
+
+    .profile-btn.del {
+      background: rgba(255, 93, 115, 0.1);
+      color: var(--rose);
+      border-color: rgba(255, 93, 115, 0.28);
+      padding: 4px 7px;
+    }
+
+    .profile-btn.del:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+    }
+
+    .nav-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--emerald);
+      text-decoration: none;
+      background: rgba(46, 242, 164, 0.1);
+      border: 1px solid rgba(46, 242, 164, 0.3);
+      padding: 6px 12px;
+      border-radius: 999px;
+      transition: all 0.16s ease;
+    }
+
+    .nav-link:hover {
+      background: rgba(46, 242, 164, 0.2);
+      border-color: rgba(46, 242, 164, 0.52);
+    }
+
+    /* Per-exercise rep count badge on chips */
+    .ex-chip {
+      position: relative;
+    }
+
+    .ex-chip-count {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(46, 242, 164, 0.14);
+      color: var(--emerald);
+      border: 1px solid rgba(46, 242, 164, 0.3);
+      display: none;
+    }
+
+    .ex-chip-count.visible {
+      display: inline-flex;
+    }
+
+    /* Inline modal for adding a person */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(3, 6, 12, 0.74);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 360px;
+      background: #0f1624;
+      border: 1px solid var(--border-hi);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-card h2 {
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .modal-card p {
+      font-size: 0.82rem;
+      color: var(--text-2);
+      line-height: 1.4;
+      margin-top: -6px;
+    }
+
+    .modal-input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-hi);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.94rem;
+      font-weight: 600;
+      outline: none;
+    }
+
+    .modal-input:focus {
+      border-color: var(--emerald);
+      box-shadow: 0 0 0 3px rgba(46, 242, 164, 0.14);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    footer {
+      position: relative;
+      z-index: 1;
+      text-align: center;
+      padding: 8px 24px 20px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    footer code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 0.72rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: var(--text-2);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#2ef2a4" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12h4l3-7 4 14 3-7h4" />
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">Pulse<span>Rep</span></div>
+        <span class="brand-sub">Private On-Device Form &amp; Rep Coach</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="profile-bar" title="Switch or add person">
+        <span class="profile-icon" aria-hidden="true">👤</span>
+        <select id="profileSelect" class="profile-select" aria-label="Active person"></select>
+        <button id="addProfileBtn" type="button" class="profile-btn">+ Add</button>
+        <button id="delProfileBtn" type="button" class="profile-btn del" title="Remove active person">×</button>
+      </div>
+      <a href="history.html" class="nav-link" title="View GitHub-style workout activity graph">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <rect x="1" y="1" width="4" height="4" rx="1" opacity="0.45"/>
+          <rect x="6" y="1" width="4" height="4" rx="1" opacity="0.75"/>
+          <rect x="11" y="1" width="4" height="4" rx="1"/>
+          <rect x="1" y="6" width="4" height="4" rx="1" opacity="0.8"/>
+          <rect x="6" y="6" width="4" height="4" rx="1"/>
+          <rect x="11" y="6" width="4" height="4" rx="1" opacity="0.55"/>
+          <rect x="1" y="11" width="4" height="4" rx="1"/>
+          <rect x="6" y="11" width="4" height="4" rx="1" opacity="0.6"/>
+          <rect x="11" y="11" width="4" height="4" rx="1" opacity="0.85"/>
+        </svg>
+        Activity
+      </a>
+      <span id="fpsBadge" class="fps-badge">-- FPS</span>
+      <div id="status" class="status-pill">Idle — Ready</div>
+    </div>
+  </header>
+
+  <main>
+    <div class="stage-col">
+      <section class="viewport">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+
+        <div id="hud" class="hud-badge">
+          <span id="hudExercise">Band Bicep Curls</span>
+          <span style="opacity:0.35">•</span>
+          <span id="hudFeedback">Position yourself in frame</span>
+        </div>
+
+        <div id="sidePill" class="side-pill">TRACKING: AUTO</div>
+        <div id="zonePill" class="zone-pill">Stand inside the target box</div>
+
+        <div id="placeholder" class="placeholder">
+          <div class="hero-ring">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9" />
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 3v2M12 19v2M3 12h2M19 12h2" />
+            </svg>
+          </div>
+          <h1>Train smarter with live AI form coaching</h1>
+          <p>
+            Track resistance band and bodyweight reps right in your browser. Watch your range-of-motion gauge hit 100%, stay inside the target zone, and keep your daily streak alive.
+          </p>
+          <div class="privacy-row">
+            <span class="mini-chip">100% On-Device</span>
+            <span class="mini-chip">Saved Across Restarts</span>
+            <span class="mini-chip">Live Form Alerts</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="exercise-dock">
+        <div class="dock-header">
+          <span class="eyebrow">Choose Exercise</span>
+          <span id="tipBox" class="tip-inline">Face camera with hands, elbows &amp; shoulders visible.</span>
+        </div>
+        <!-- Synced select kept for accessibility & state -->
+        <select id="exerciseSelect" class="sr-only" aria-label="Exercise">
+          <option value="curl">Band Bicep Curls</option>
+          <option value="band_row">Band Rows (Pull)</option>
+          <option value="band_press">Band Overhead Press</option>
+          <option value="band_lateral">Band Lateral Raises</option>
+          <option value="band_chest">Band Chest Fly / Pull-Apart</option>
+          <option value="squat">Bodyweight Squats</option>
+          <option value="pushup">Bodyweight Push-ups</option>
+          <option value="jumping_jack">Jumping Jacks</option>
+        </select>
+        <div id="chipGrid" class="chip-grid">
+          <button type="button" class="ex-chip active" data-value="curl">
+            <span class="ex-chip-cat">Band</span>
+            <span class="ex-chip-name">Bicep Curls</span>
+          </button>
+          <button type="button" class="ex-chip" data-value="band_row">
+            <span class="ex-chip-cat">Band</span>
+            <span class="ex-chip-name">Rows (Pull)</span>
+          </button>
+          <button type="button" class="ex-chip" data-value="band_press">
+            <span class="ex-chip-cat">Band</span>
+            <span class="ex-chip-name">Overhead Press</span>
+          </button>
+          <button type="button" class="ex-chip" data-value="band_lateral">
+            <span class="ex-chip-cat">Band</span>
+            <span class="ex-chip-name">Lateral Raises</span>
+          </button>
+          <button type="button" class="ex-chip" data-value="band_chest">
+            <span class="ex-chip-cat">Band</span>
+            <span class="ex-chip-name">Pull-Apart</span>
+          </button>
+          <button type="button" class="ex-chip" data-value="squat">
+            <span class="ex-chip-cat">Bodyweight</span>
+            <span class="ex-chip-name">Squats</span>
+          </button>
+          <button type="button" class="ex-chip" data-value="pushup">
+            <span class="ex-chip-cat">Bodyweight</span>
+            <span class="ex-chip-name">Push-ups</span>
+          </button>
+          <button type="button" class="ex-chip" data-value="jumping_jack">
+            <span class="ex-chip-cat">Cardio</span>
+            <span class="ex-chip-name">Jumping Jacks</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <aside class="panel">
+      <div class="rep-box">
+        <div class="rep-top-row">
+          <span id="repCardTitle" class="eyebrow">Bicep Curls • Me</span>
+          <span id="goalTag" class="goal-tag">Saved locally</span>
+        </div>
+        <div id="repCount" class="rep-count">0</div>
+
+        <div class="motion-meter-wrap">
+          <div class="motion-meter-labels">
+            <span>Rep Progress</span>
+            <span id="motionPct">0%</span>
+          </div>
+          <div class="motion-track">
+            <div id="motionFill" class="motion-fill"></div>
+          </div>
+        </div>
+
+        <div id="formBadge" class="form-pill">Form Coach Ready</div>
+        <div id="formCue" class="form-cue">Click Start Camera for live pose guidance</div>
+      </div>
+
+      <div class="stage-row">
+        <div class="mini-stat">
+          <div class="eyebrow">Stage</div>
+          <div id="stageVal" class="val">—</div>
+        </div>
+        <div class="mini-stat">
+          <div class="eyebrow">Angle / Span</div>
+          <div id="angleVal" class="val">—</div>
+        </div>
+      </div>
+
+      <div class="streak-card">
+        <div class="streak-head">
+          <span class="eyebrow">Workout Streak</span>
+          <span id="streakCount" class="streak-count">0 days</span>
+        </div>
+        <div id="weekRow" class="week-row"></div>
+        <div id="streakSub">Today: 0 reps • Best: 0 days</div>
+      </div>
+
+      <div class="settings-grid">
+        <select id="modelSelect" class="model-select" aria-label="Tracking model">
+          <option value="lite" selected>Ultra Fast (Lite — Best FPS)</option>
+          <option value="full">Balanced (Full)</option>
+          <option value="heavy">Max Accuracy (Heavy)</option>
+        </select>
+        <label class="toggle-label" for="soundToggle">
+          <input id="soundToggle" type="checkbox" checked />
+          Beep
+        </label>
+      </div>
+
+      <div class="actions">
+        <button id="startBtn" class="action-btn btn-primary">Start Camera</button>
+        <button id="stopBtn" class="action-btn btn-secondary" disabled>Stop</button>
+        <button id="resetBtn" class="action-btn btn-secondary">Reset Count</button>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    Running locally at <code>http://localhost:8000</code> — reps &amp; streaks persist per person and per exercise in your browser storage.
+  </footer>
+
+  <div id="profileModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <h2 id="modalTitle">Add a Person</h2>
+      <p>Each person gets their own separate rep counts (per exercise) and daily streak.</p>
+      <input id="profileNameInput" class="modal-input" type="text" maxlength="24" placeholder="Enter name (e.g., Alex)" autocomplete="off" />
+      <div class="modal-actions">
+        <button id="cancelProfileBtn" type="button" class="action-btn btn-secondary" style="padding:9px 14px;font-size:0.84rem;">Cancel</button>
+        <button id="saveProfileBtn" type="button" class="action-btn btn-primary" style="grid-column:auto;padding:9px 16px;font-size:0.84rem;">Save Person</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      FilesetResolver,
+      PoseLandmarker,
+      DrawingUtils
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("overlay");
+    const ctx = canvas.getContext("2d");
+    const statusEl = document.getElementById("status");
+    const fpsBadgeEl = document.getElementById("fpsBadge");
+    const placeholder = document.getElementById("placeholder");
+    const hud = document.getElementById("hud");
+    const hudExercise = document.getElementById("hudExercise");
+    const hudFeedback = document.getElementById("hudFeedback");
+    const sidePillEl = document.getElementById("sidePill");
+    const zonePillEl = document.getElementById("zonePill");
+    const repCountEl = document.getElementById("repCount");
+    const repCardTitleEl = document.getElementById("repCardTitle");
+    const goalTagEl = document.getElementById("goalTag");
+    const profileSelect = document.getElementById("profileSelect");
+    const addProfileBtn = document.getElementById("addProfileBtn");
+    const delProfileBtn = document.getElementById("delProfileBtn");
+    const profileModal = document.getElementById("profileModal");
+    const profileNameInput = document.getElementById("profileNameInput");
+    const cancelProfileBtn = document.getElementById("cancelProfileBtn");
+    const saveProfileBtn = document.getElementById("saveProfileBtn");
+    const motionFillEl = document.getElementById("motionFill");
+    const motionPctEl = document.getElementById("motionPct");
+    const formBadgeEl = document.getElementById("formBadge");
+    const formCueEl = document.getElementById("formCue");
+    const streakCountEl = document.getElementById("streakCount");
+    const weekRowEl = document.getElementById("weekRow");
+    const streakSubEl = document.getElementById("streakSub");
+    const stageValEl = document.getElementById("stageVal");
+    const angleValEl = document.getElementById("angleVal");
+    const exerciseSelect = document.getElementById("exerciseSelect");
+    const chipGrid = document.getElementById("chipGrid");
+    const modelSelect = document.getElementById("modelSelect");
+    const tipBox = document.getElementById("tipBox");
+    const soundToggle = document.getElementById("soundToggle");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const resetBtn = document.getElementById("resetBtn");
+
+    // Forgiving, responsive thresholds so real-world reps always register cleanly
+    const EXERCISES = {
+      curl: {
+        label: "Band Bicep Curls",
+        tip: "Face camera with hands, elbows & shoulders visible.",
+        downAngle: 75,
+        upAngle: 135
+      },
+      band_row: {
+        label: "Band Rows (Pull)",
+        tip: "Stand sideways so wrist, elbow & shoulder stay clear.",
+        downAngle: 95,
+        upAngle: 138
+      },
+      band_press: {
+        label: "Band Overhead Press",
+        tip: "Face camera. Press both hands straight overhead, then lower.",
+        downAngle: null,
+        upAngle: null
+      },
+      band_lateral: {
+        label: "Band Lateral Raises",
+        tip: "Face camera. Raise both arms out to shoulder height.",
+        downAngle: null,
+        upAngle: null
+      },
+      band_chest: {
+        label: "Band Pull-Apart",
+        tip: "Hold band at chest height. Pull hands wide apart, then return.",
+        downAngle: null,
+        upAngle: null
+      },
+      squat: {
+        label: "Bodyweight Squats",
+        tip: "Stand angled so your hip, knee & ankle stay inside the box.",
+        downAngle: 105,
+        upAngle: 155
+      },
+      pushup: {
+        label: "Bodyweight Push-ups",
+        tip: "Place camera sideways at floor level inside the box.",
+        downAngle: 105,
+        upAngle: 148
+      },
+      jumping_jack: {
+        label: "Jumping Jacks",
+        tip: "Step back so your full body fits head to ankles.",
+        downAngle: null,
+        upAngle: null
+      }
+    };
+
+    const MODEL_URLS = {
+      lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+      full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+      heavy: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task"
+    };
+
+    let poseLandmarker = null;
+    let drawingUtils = null;
+    let loadedModelKey = null;
+    let visionCache = null;
+    let stream = null;
+    let rafId = null;
+    let running = false;
+    let lastVideoTime = -1;
+    let frameTimes = [];
+    let lastZoneStateKey = "";
+    let lastFormKey = "";
+    let lastPct = -1;
+
+    let reps = 0;
+    let stage = null; // "up" | "down" | "open" | "closed" | "extended" | "pulled"
+    let audioCtx = null;
+
+    // Responsive stabilization: prevents jitter double-counts WITHOUT missing real reps
+    const SMOOTH_ALPHA = 0.52;
+    const HOLD_FRAMES = 2;
+    const MIN_REP_INTERVAL_MS = 550;
+    const MIN_VISIBILITY = 0.45;
+
+    let smoothedMetric = null;
+    let smoothedLandmarks = null;
+    let candidateStage = null;
+    let candidateFrames = 0;
+    let lastRepTime = 0;
+    let lockedSide = null;
+    let currentFormState = "idle";
+
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    function setProgress(ratio) {
+      const pct = Math.round(clamp01(ratio) * 100);
+      if (pct === lastPct) return;
+      lastPct = pct;
+      motionFillEl.style.width = `${pct}%`;
+      motionPctEl.textContent = `${pct}%`;
+    }
+
+    function setFormFeedback(state, badgeText, cueText) {
+      currentFormState = state;
+      const key = `${state}|${badgeText}|${cueText ?? ""}`;
+      if (key === lastFormKey) return;
+      lastFormKey = key;
+      formBadgeEl.className = "form-pill" + (state !== "idle" ? " " + state : "");
+      formBadgeEl.textContent = badgeText;
+      if (cueText !== undefined) formCueEl.textContent = cueText;
+    }
+
+    function formColor() {
+      if (currentFormState === "bad") return "#ff5d73";
+      if (currentFormState === "warn") return "#f8c146";
+      return "#2ef2a4";
+    }
+
+    function smoothVal(raw) {
+      if (smoothedMetric === null || !Number.isFinite(smoothedMetric)) {
+        smoothedMetric = raw;
+      } else {
+        smoothedMetric = SMOOTH_ALPHA * raw + (1 - SMOOTH_ALPHA) * smoothedMetric;
+      }
+      return smoothedMetric;
+    }
+
+    function smoothLandmarks(rawLm) {
+      if (!smoothedLandmarks || smoothedLandmarks.length !== rawLm.length) {
+        smoothedLandmarks = rawLm.map((p) => ({ ...p }));
+        return smoothedLandmarks;
+      }
+      for (let i = 0; i < rawLm.length; i++) {
+        const prev = smoothedLandmarks[i];
+        const curr = rawLm[i];
+        prev.x = 0.65 * curr.x + 0.35 * prev.x;
+        prev.y = 0.65 * curr.y + 0.35 * prev.y;
+        prev.z = 0.65 * (curr.z ?? 0) + 0.35 * (prev.z ?? 0);
+        prev.visibility = curr.visibility;
+      }
+      return smoothedLandmarks;
+    }
+
+    function confirmStage(nextStage, countWhenFromStage, feedbackText) {
+      if (feedbackText) hudFeedback.textContent = feedbackText;
+      if (nextStage === stage) {
+        candidateStage = null;
+        candidateFrames = 0;
+        return;
+      }
+      if (candidateStage === nextStage) {
+        candidateFrames += 1;
+      } else {
+        candidateStage = nextStage;
+        candidateFrames = 1;
+      }
+      if (candidateFrames >= HOLD_FRAMES) {
+        const now = performance.now();
+        if (countWhenFromStage && stage === countWhenFromStage && now - lastRepTime >= MIN_REP_INTERVAL_MS) {
+          incrementRep();
+          lastRepTime = now;
+        }
+        stage = nextStage;
+        candidateStage = null;
+        candidateFrames = 0;
+      }
+    }
+
+    function clearPendingStage() {
+      candidateStage = null;
+      candidateFrames = 0;
+    }
+
+    // Persistent per-person & per-exercise storage
+    // Migrates all legacy saved reps from STORAGE_KEY into the default "Me" profile automatically.
+    const STORAGE_KEY = "repcounter_ai_history_v1";
+    const PROFILES_KEY = "repcounter_ai_profiles_v1";
+
+    function dateKey(d = new Date()) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    function loadLegacyHistory() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function loadStore() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(PROFILES_KEY));
+        if (parsed && parsed.profiles && Object.keys(parsed.profiles).length > 0) {
+          if (!parsed.activeProfile || !parsed.profiles[parsed.activeProfile]) {
+            parsed.activeProfile = Object.keys(parsed.profiles)[0];
+          }
+          return parsed;
+        }
+      } catch (_) {}
+      const legacy = loadLegacyHistory();
+      const store = {
+        activeProfile: "Me",
+        profiles: {
+          Me: {
+            history: { ...legacy },
+            byExercise: {}
+          }
+        }
+      };
+      // Also surface today's migrated reps under the default exercise so they stay visible immediately
+      const today = dateKey();
+      if (legacy[today] > 0) {
+        store.profiles.Me.byExercise[today] = { curl: legacy[today] };
+      }
+      saveStore(store);
+      return store;
+    }
+
+    function saveStore(store) {
+      try {
+        localStorage.setItem(PROFILES_KEY, JSON.stringify(store));
+        if (store.profiles.Me && store.profiles.Me.history) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(store.profiles.Me.history));
+        }
+      } catch (_) {}
+    }
+
+    let store = loadStore();
+
+    function getActiveProfileName() {
+      return store.activeProfile;
+    }
+
+    function getActiveProfile() {
+      if (!store.profiles[store.activeProfile]) {
+        store.activeProfile = Object.keys(store.profiles)[0];
+      }
+      const p = store.profiles[store.activeProfile];
+      if (!p.history) p.history = {};
+      if (!p.byExercise) p.byExercise = {};
+      return p;
+    }
+
+    function getExerciseRepsToday(exKey = exerciseSelect.value) {
+      const p = getActiveProfile();
+      const today = dateKey();
+      return (p.byExercise[today] && p.byExercise[today][exKey]) || 0;
+    }
+
+    function getTotalRepsToday() {
+      const p = getActiveProfile();
+      return p.history[dateKey()] || 0;
+    }
+
+    function renderProfiles() {
+      const names = Object.keys(store.profiles);
+      profileSelect.innerHTML = "";
+      names.forEach((name) => {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        if (name === store.activeProfile) opt.selected = true;
+        profileSelect.appendChild(opt);
+      });
+      delProfileBtn.disabled = names.length <= 1;
+    }
+
+    function renderExerciseBadges() {
+      const p = getActiveProfile();
+      const todayMap = p.byExercise[dateKey()] || {};
+      chipGrid.querySelectorAll(".ex-chip").forEach((btn) => {
+        let badge = btn.querySelector(".ex-chip-count");
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.className = "ex-chip-count";
+          btn.appendChild(badge);
+        }
+        const count = todayMap[btn.dataset.value] || 0;
+        if (count > 0) {
+          badge.textContent = String(count);
+          badge.classList.add("visible");
+        } else {
+          badge.classList.remove("visible");
+        }
+      });
+    }
+
+    function syncRepDisplay() {
+      const exKey = exerciseSelect.value;
+      const exLabel = EXERCISES[exKey].label.replace(/^Band\s+|^Bodyweight\s+/i, "");
+      reps = getExerciseRepsToday(exKey);
+      repCountEl.textContent = String(reps);
+      repCardTitleEl.textContent = `${exLabel} • ${getActiveProfileName()}`;
+      goalTagEl.textContent = `Total: ${getTotalRepsToday()}`;
+      renderExerciseBadges();
+    }
+
+    function computeStreaks(hist) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+
+      let current = 0;
+      const cursor = new Date(today);
+      if (!hist[dateKey(cursor)]) cursor.setDate(cursor.getDate() - 1);
+      while (hist[dateKey(cursor)] > 0) {
+        current += 1;
+        cursor.setDate(cursor.getDate() - 1);
+      }
+
+      const days = Object.keys(hist).filter((k) => hist[k] > 0).sort();
+      let best = 0;
+      let run = 0;
+      let prev = null;
+      for (const k of days) {
+        const dt = new Date(k + "T00:00:00");
+        run = prev && (dt - prev) / 86400000 === 1 ? run + 1 : 1;
+        if (run > best) best = run;
+        prev = dt;
+      }
+
+      return { current, best, todayReps: hist[dateKey(today)] || 0 };
+    }
+
+    function renderStreak() {
+      const hist = getActiveProfile().history;
+      const { current, best, todayReps } = computeStreaks(hist);
+      streakCountEl.textContent = `${current} ${current === 1 ? "day" : "days"}`;
+      streakSubEl.textContent = `${getActiveProfileName()} today: ${todayReps} reps • Best: ${best} ${best === 1 ? "day" : "days"}`;
+
+      const labels = ["S", "M", "T", "W", "T", "F", "S"];
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      weekRowEl.innerHTML = "";
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(today);
+        d.setDate(today.getDate() - i);
+        const key = dateKey(d);
+        const count = hist[key] || 0;
+        const done = count > 0;
+        const pill = document.createElement("div");
+        pill.className = "day-pill" + (done ? " done" : "") + (i === 0 ? " today" : "");
+        pill.innerHTML = `<div class="day-dot">${done ? "✓" : ""}</div><span>${labels[d.getDay()]}</span>`;
+        pill.title = `${getActiveProfileName()} (${key}): ${count} reps`;
+        weekRowEl.appendChild(pill);
+      }
+    }
+
+    renderProfiles();
+    renderStreak();
+    syncRepDisplay();
+
+    function setStatus(text, type = "") {
+      statusEl.textContent = text;
+      statusEl.className = "status-pill" + (type ? " " + type : "");
+    }
+
+    function beep() {
+      if (!soundToggle.checked) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 720;
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.13);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.14);
+      } catch (_) {}
+    }
+
+    function incrementRep() {
+      const p = getActiveProfile();
+      const today = dateKey();
+      const exKey = exerciseSelect.value;
+      if (!p.byExercise[today]) p.byExercise[today] = {};
+      p.byExercise[today][exKey] = (p.byExercise[today][exKey] || 0) + 1;
+      p.history[today] = (p.history[today] || 0) + 1;
+      saveStore(store);
+
+      syncRepDisplay();
+      repCountEl.classList.remove("pop");
+      void repCountEl.offsetWidth;
+      repCountEl.classList.add("pop");
+      renderStreak();
+      beep();
+    }
+
+    function resetTrackingState() {
+      stage = null;
+      smoothedMetric = null;
+      smoothedLandmarks = null;
+      candidateStage = null;
+      candidateFrames = 0;
+      lastRepTime = 0;
+      lockedSide = null;
+      stageValEl.textContent = "—";
+      angleValEl.textContent = "—";
+      sidePillEl.textContent = "TRACKING: AUTO";
+      setProgress(0);
+      setFormFeedback("idle", "Form Coach Ready", "Position yourself inside the box");
+    }
+
+    function resetState() {
+      const p = getActiveProfile();
+      const today = dateKey();
+      const exKey = exerciseSelect.value;
+      const currentExCount = (p.byExercise[today] && p.byExercise[today][exKey]) || 0;
+      if (p.byExercise[today]) {
+        delete p.byExercise[today][exKey];
+      }
+      const remaining = Math.max(0, (p.history[today] || 0) - currentExCount);
+      if (remaining > 0) p.history[today] = remaining;
+      else delete p.history[today];
+      saveStore(store);
+      resetTrackingState();
+      syncRepDisplay();
+      renderStreak();
+    }
+
+    function calculateAngle(a, b, c) {
+      const radians =
+        Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(a.y - b.y, a.x - b.x);
+      let angle = Math.abs((radians * 180) / Math.PI);
+      if (angle > 180) angle = 360 - angle;
+      return angle;
+    }
+
+    function visible(lm) {
+      return lm && (lm.visibility === undefined || lm.visibility > MIN_VISIBILITY);
+    }
+
+    function pickBestTriplet(landmarks, leftIdx, rightIdx) {
+      const left = leftIdx.map((i) => landmarks[i]);
+      const right = rightIdx.map((i) => landmarks[i]);
+      const leftOk = left.every(visible);
+      const rightOk = right.every(visible);
+      if (!leftOk && !rightOk) return null;
+
+      const leftScore = left.reduce((sum, p) => sum + (p?.visibility ?? 1), 0);
+      const rightScore = right.reduce((sum, p) => sum + (p?.visibility ?? 1), 0);
+
+      if (lockedSide === "left" && leftOk && rightScore < leftScore + 0.35) {
+        return left;
+      }
+      if (lockedSide === "right" && rightOk && leftScore < rightScore + 0.35) {
+        return right;
+      }
+      if (leftOk && (!rightOk || leftScore >= rightScore)) {
+        lockedSide = "left";
+        return left;
+      }
+      lockedSide = "right";
+      return right;
+    }
+
+    function analyzePose(landmarks) {
+      const key = exerciseSelect.value;
+      const cfg = EXERCISES[key];
+
+      if (key === "squat") {
+        const triplet = pickBestTriplet(landmarks, [23, 25, 27], [24, 26, 28]);
+        if (!triplet) {
+          hudFeedback.textContent = "Show hip, knee & ankle";
+          setFormFeedback("warn", "Adjust Framing", "Step back so hip, knee & ankle are visible");
+          clearPendingStage();
+          return;
+        }
+        sidePillEl.textContent = `SIDE: ${lockedSide.toUpperCase()}`;
+        const angle = smoothVal(calculateAngle(...triplet));
+        angleValEl.textContent = `${Math.round(angle)}°`;
+        setProgress((cfg.upAngle - angle) / (cfg.upAngle - cfg.downAngle));
+
+        const shoulder = lockedSide === "left" ? landmarks[11] : landmarks[12];
+        const lean = shoulder && visible(shoulder) ? Math.abs(shoulder.x - triplet[0].x) : 0;
+        if (lean > 0.17) {
+          setFormFeedback("bad", "Fix Form", "Keep chest up — avoid leaning too far forward");
+        } else if (angle < cfg.downAngle) {
+          setFormFeedback("good", "Good Form ✓", "Great depth — drive up smoothly");
+        } else {
+          setFormFeedback("good", "Good Form ✓", "Controlled squat — keep back straight");
+        }
+
+        if (angle > cfg.upAngle) {
+          confirmStage("up", "down", "Ready — squat down");
+        } else if (angle < cfg.downAngle) {
+          confirmStage("down", null, "Good depth — stand up");
+        } else {
+          clearPendingStage();
+        }
+        stageValEl.textContent = stage ? stage.toUpperCase() : "—";
+        return;
+      }
+
+      if (key === "pushup") {
+        const triplet = pickBestTriplet(landmarks, [11, 13, 15], [12, 14, 16]);
+        if (!triplet) {
+          hudFeedback.textContent = "Show shoulder, elbow & wrist";
+          setFormFeedback("warn", "Adjust Framing", "Place camera sideways at floor level");
+          clearPendingStage();
+          return;
+        }
+        sidePillEl.textContent = `SIDE: ${lockedSide.toUpperCase()}`;
+        const angle = smoothVal(calculateAngle(...triplet));
+        angleValEl.textContent = `${Math.round(angle)}°`;
+        setProgress((cfg.upAngle - angle) / (cfg.upAngle - cfg.downAngle));
+
+        const hip = lockedSide === "left" ? landmarks[23] : landmarks[24];
+        const ankle = lockedSide === "left" ? landmarks[27] : landmarks[28];
+        if (hip && ankle && visible(hip) && visible(ankle)) {
+          const bodyLine = calculateAngle(triplet[0], hip, ankle);
+          if (bodyLine < 152) {
+            setFormFeedback("bad", "Fix Form", "Keep hips straight — don't sag or pike");
+          } else {
+            setFormFeedback("good", "Good Form ✓", "Solid plank line — core engaged");
+          }
+        } else {
+          setFormFeedback("good", "Tracking", "Lower chest steadily, then push up");
+        }
+
+        if (angle > cfg.upAngle) {
+          confirmStage("up", "down", "Lower your chest");
+        } else if (angle < cfg.downAngle) {
+          confirmStage("down", null, "Push back up");
+        } else {
+          clearPendingStage();
+        }
+        stageValEl.textContent = stage ? stage.toUpperCase() : "—";
+        return;
+      }
+
+      if (key === "curl" || key === "band_row") {
+        const triplet = pickBestTriplet(landmarks, [11, 13, 15], [12, 14, 16]);
+        if (!triplet) {
+          hudFeedback.textContent = "Show shoulder, elbow & wrist";
+          setFormFeedback("warn", "Adjust Framing", "Keep shoulder, elbow & wrist visible");
+          clearPendingStage();
+          return;
+        }
+        sidePillEl.textContent = `SIDE: ${lockedSide.toUpperCase()}`;
+        const [shoulder, elbow] = triplet;
+        const angle = smoothVal(calculateAngle(...triplet));
+        angleValEl.textContent = `${Math.round(angle)}°`;
+        setProgress((cfg.upAngle - angle) / (cfg.upAngle - cfg.downAngle));
+
+        if (key === "curl") {
+          const elbowDrift = Math.abs(elbow.x - shoulder.x);
+          if (elbowDrift > 0.14) {
+            setFormFeedback("bad", "Fix Form", "Keep elbow pinned close to your side");
+          } else if (angle < cfg.downAngle) {
+            setFormFeedback("good", "Good Form ✓", "Full squeeze — lower slowly");
+          } else {
+            setFormFeedback("good", "Good Form ✓", "Stable arm — curl steadily");
+          }
+        } else {
+          if (angle < cfg.downAngle) {
+            setFormFeedback("good", "Good Form ✓", "Good squeeze — extend with control");
+          } else {
+            setFormFeedback("good", "Good Form ✓", "Keep shoulders down — pull elbows back");
+          }
+        }
+
+        if (angle > cfg.upAngle) {
+          confirmStage("extended", null, key === "curl" ? "Curl hands up" : "Pull elbows back");
+        } else if (angle < cfg.downAngle) {
+          confirmStage("pulled", "extended", key === "curl" ? "Lower slowly" : "Extend forward");
+        } else {
+          clearPendingStage();
+        }
+        stageValEl.textContent = stage ? stage.toUpperCase() : "—";
+        return;
+      }
+
+      if (key === "band_press") {
+        const lShoulder = landmarks[11], rShoulder = landmarks[12];
+        const lWrist = landmarks[15], rWrist = landmarks[16];
+        if (![lShoulder, rShoulder, lWrist, rWrist].every(visible)) {
+          hudFeedback.textContent = "Show both shoulders & hands";
+          setFormFeedback("warn", "Adjust Framing", "Keep both hands and shoulders in frame");
+          clearPendingStage();
+          return;
+        }
+        sidePillEl.textContent = "TRACKING: BOTH ARMS";
+        const shoulderY = (lShoulder.y + rShoulder.y) / 2;
+        const wristY = (lWrist.y + rWrist.y) / 2;
+        const wristTilt = Math.abs(lWrist.y - rWrist.y);
+        const diff = smoothVal(shoulderY - wristY);
+        angleValEl.textContent = `${Math.round(diff * 100)}%`;
+        setProgress((diff - 0.05) / (0.14 - 0.05));
+
+        if (wristTilt > 0.095) {
+          setFormFeedback("bad", "Fix Form", "Keep both hands level as you press");
+        } else {
+          setFormFeedback("good", "Good Form ✓", "Even overhead press — control the return");
+        }
+        if (diff > 0.14) {
+          confirmStage("up", "down", "Lower hands to shoulders");
+        } else if (diff < 0.05) {
+          confirmStage("down", null, "Press overhead");
+        } else {
+          clearPendingStage();
+        }
+        stageValEl.textContent = stage ? stage.toUpperCase() : "—";
+        return;
+      }
+
+      if (key === "band_lateral") {
+        const lShoulder = landmarks[11], rShoulder = landmarks[12];
+        const lWrist = landmarks[15], rWrist = landmarks[16];
+        if (![lShoulder, rShoulder, lWrist, rWrist].every(visible)) {
+          hudFeedback.textContent = "Show both shoulders & hands";
+          setFormFeedback("warn", "Adjust Framing", "Keep both hands and shoulders visible");
+          clearPendingStage();
+          return;
+        }
+        sidePillEl.textContent = "TRACKING: BOTH ARMS";
+        const shoulderWidth = Math.abs(lShoulder.x - rShoulder.x) || 0.15;
+        const handSpread = smoothVal(Math.abs(lWrist.x - rWrist.x) / shoulderWidth);
+        const wristTilt = Math.abs(lWrist.y - rWrist.y);
+        const tooHigh = lWrist.y < lShoulder.y - 0.15 || rWrist.y < rShoulder.y - 0.15;
+        const handsNearShoulder =
+          Math.abs(lWrist.y - lShoulder.y) < 0.19 && Math.abs(rWrist.y - rShoulder.y) < 0.19;
+        angleValEl.textContent = `${handSpread.toFixed(1)}×`;
+        setProgress((handSpread - 1.35) / (1.95 - 1.35));
+
+        if (wristTilt > 0.1) {
+          setFormFeedback("bad", "Fix Form", "Raise both arms evenly");
+        } else if (tooHigh) {
+          setFormFeedback("warn", "Adjust", "Stop at shoulder height — don't shrug");
+        } else {
+          setFormFeedback("good", "Good Form ✓", "Smooth lateral raise — steady tempo");
+        }
+        if (handSpread > 1.95 && handsNearShoulder) {
+          confirmStage("up", "down", "Lower arms slowly");
+        } else if (handSpread < 1.35) {
+          confirmStage("down", null, "Raise hands out to sides");
+        } else {
+          clearPendingStage();
+        }
+        stageValEl.textContent = stage ? stage.toUpperCase() : "—";
+        return;
+      }
+
+      if (key === "band_chest") {
+        const lShoulder = landmarks[11], rShoulder = landmarks[12];
+        const lWrist = landmarks[15], rWrist = landmarks[16];
+        if (![lShoulder, rShoulder, lWrist, rWrist].every(visible)) {
+          hudFeedback.textContent = "Show both shoulders & hands";
+          setFormFeedback("warn", "Adjust Framing", "Keep both hands and shoulders visible");
+          clearPendingStage();
+          return;
+        }
+        sidePillEl.textContent = "TRACKING: BOTH ARMS";
+        const shoulderWidth = Math.abs(lShoulder.x - rShoulder.x) || 0.15;
+        const handSpread = smoothVal(Math.abs(lWrist.x - rWrist.x) / shoulderWidth);
+        const wristTilt = Math.abs(lWrist.y - rWrist.y);
+        angleValEl.textContent = `${handSpread.toFixed(1)}×`;
+        setProgress((handSpread - 1.1) / (1.95 - 1.1));
+
+        if (wristTilt > 0.1) {
+          setFormFeedback("bad", "Fix Form", "Keep both hands level at chest height");
+        } else {
+          setFormFeedback("good", "Good Form ✓", "Squeeze shoulder blades together");
+        }
+        if (handSpread > 1.95) {
+          confirmStage("open", "closed", "Bring hands back together");
+        } else if (handSpread < 1.1) {
+          confirmStage("closed", null, "Pull the band apart");
+        } else {
+          clearPendingStage();
+        }
+        stageValEl.textContent = stage ? stage.toUpperCase() : "—";
+        return;
+      }
+
+      if (key === "jumping_jack") {
+        const lShoulder = landmarks[11], rShoulder = landmarks[12];
+        const lWrist = landmarks[15], rWrist = landmarks[16];
+        const lAnkle = landmarks[27], rAnkle = landmarks[28];
+        if (![lShoulder, rShoulder, lWrist, rWrist, lAnkle, rAnkle].every(visible)) {
+          hudFeedback.textContent = "Step back — show full body";
+          setFormFeedback("warn", "Adjust Framing", "Fit head to ankles inside the box");
+          clearPendingStage();
+          return;
+        }
+        sidePillEl.textContent = "TRACKING: FULL BODY";
+        const shoulderWidth = Math.abs(lShoulder.x - rShoulder.x) || 0.1;
+        const ankleSpread = smoothVal(Math.abs(lAnkle.x - rAnkle.x) / shoulderWidth);
+        const handsUp = lWrist.y < lShoulder.y && rWrist.y < rShoulder.y;
+        const handsDown = lWrist.y > lShoulder.y + 0.06 && rWrist.y > rShoulder.y + 0.06;
+        const wristTilt = Math.abs(lWrist.y - rWrist.y);
+        angleValEl.textContent = `${ankleSpread.toFixed(1)}×`;
+        setProgress((ankleSpread - 0.9) / (1.2 - 0.9));
+
+        if (wristTilt > 0.12) {
+          setFormFeedback("warn", "Adjust", "Bring both arms overhead together");
+        } else {
+          setFormFeedback("good", "Good Form ✓", "Smooth rhythm — land softly");
+        }
+        if (handsUp && ankleSpread > 1.2) {
+          confirmStage("open", null, "Jump back in");
+        } else if (handsDown && ankleSpread < 0.9) {
+          confirmStage("closed", "open", "Jump out & hands up");
+        } else {
+          clearPendingStage();
+        }
+        stageValEl.textContent = stage ? stage.toUpperCase() : "—";
+      }
+    }
+
+    async function ensureModel() {
+      const desiredKey = modelSelect.value;
+      if (poseLandmarker && loadedModelKey === desiredKey) return;
+      if (poseLandmarker) {
+        poseLandmarker.close();
+        poseLandmarker = null;
+      }
+      setStatus(`Loading ${desiredKey === "heavy" ? "Heavy" : desiredKey === "full" ? "Full" : "Lite"} AI model...`);
+      if (!visionCache) {
+        visionCache = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+      }
+      poseLandmarker = await PoseLandmarker.createFromOptions(visionCache, {
+        baseOptions: {
+          modelAssetPath: MODEL_URLS[desiredKey],
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        numPoses: 1,
+        minPoseDetectionConfidence: 0.55,
+        minPosePresenceConfidence: 0.55,
+        minTrackingConfidence: 0.55
+      });
+      loadedModelKey = desiredKey;
+    }
+
+    function getTargetZone(key) {
+      if (key === "band_press") {
+        return {
+          x1: 0.16, y1: 0.06, x2: 0.84, y2: 0.86,
+          points: [11, 12, 15, 16],
+          insideText: "✓ In Zone — Overhead Press Ready",
+          outsideText: "Move into box — show shoulders & overhead hands"
+        };
+      }
+      if (key === "band_lateral" || key === "band_chest") {
+        return {
+          x1: 0.08, y1: 0.14, x2: 0.92, y2: 0.86,
+          points: [11, 12, 15, 16],
+          insideText: "✓ In Zone — Full Arm Span Ready",
+          outsideText: "Step back — keep both hands inside the box"
+        };
+      }
+      if (key === "squat" || key === "jumping_jack") {
+        return {
+          x1: 0.2, y1: 0.06, x2: 0.8, y2: 0.95,
+          points: [11, 12, 23, 24, 27, 28],
+          insideText: "✓ In Zone — Full Body Framed",
+          outsideText: "Step back — fit head to ankles inside the box"
+        };
+      }
+      if (key === "pushup") {
+        return {
+          x1: 0.07, y1: 0.22, x2: 0.93, y2: 0.94,
+          points: [11, 12, 13, 14, 15, 16, 23, 24],
+          insideText: "✓ In Zone — Push-up Ready",
+          outsideText: "Fit your body sideways inside the box"
+        };
+      }
+      return {
+        x1: 0.18, y1: 0.12, x2: 0.82, y2: 0.88,
+        points: [11, 12, 13, 14, 15, 16],
+        insideText: "✓ In Zone — Hands & Arms Ready",
+        outsideText: "Move into box — keep shoulders, elbows & hands inside"
+      };
+    }
+
+    function drawTargetZone(landmarks) {
+      const zone = getTargetZone(exerciseSelect.value);
+      const w = canvas.width;
+      const h = canvas.height;
+      const rx = zone.x1 * w;
+      const ry = zone.y1 * h;
+      const rw = (zone.x2 - zone.x1) * w;
+      const rh = (zone.y2 - zone.y1) * h;
+
+      let inside = false;
+      if (landmarks) {
+        const tracked = zone.points.map((i) => landmarks[i]).filter(visible);
+        if (tracked.length >= Math.min(4, zone.points.length)) {
+          inside = tracked.every(
+            (p) => p.x >= zone.x1 && p.x <= zone.x2 && p.y >= zone.y1 && p.y <= zone.y2
+          );
+        }
+      }
+
+      const color = inside ? "#2ef2a4" : "#f8c146";
+      const fillTint = inside ? "rgba(46, 242, 164, 0.045)" : "rgba(248, 193, 70, 0.05)";
+
+      ctx.save();
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(rx, ry, rw, rh, 18);
+      else ctx.rect(rx, ry, rw, rh);
+      ctx.fillStyle = fillTint;
+      ctx.fill();
+
+      // Zero-cost crisp dashed border (no shadowBlur for max FPS)
+      ctx.setLineDash([12, 8]);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      const cLen = Math.min(34, rw * 0.1, rh * 0.12);
+      const corners = [
+        [rx, ry, 1, 1],
+        [rx + rw, ry, -1, 1],
+        [rx, ry + rh, 1, -1],
+        [rx + rw, ry + rh, -1, -1]
+      ];
+      corners.forEach(([cx, cy, dx, dy]) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy + dy * cLen);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx + dx * cLen, cy);
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      const zKey = inside ? "1" : "0";
+      const zText = inside ? zone.insideText : zone.outsideText;
+      if (lastZoneStateKey !== zKey + zText) {
+        lastZoneStateKey = zKey + zText;
+        zonePillEl.className = "zone-pill visible " + (inside ? "inside" : "outside");
+        zonePillEl.textContent = zText;
+      }
+    }
+
+    function updateFps(now) {
+      frameTimes.push(now);
+      while (frameTimes.length > 0 && now - frameTimes[0] > 1000) frameTimes.shift();
+      fpsBadgeEl.textContent = `${frameTimes.length} FPS`;
+    }
+
+    function loop() {
+      if (!running) return;
+      if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
+
+        const now = performance.now();
+        updateFps(now);
+
+        const result = poseLandmarker.detectForVideo(video, now);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (result.landmarks && result.landmarks.length > 0) {
+          const lm = smoothLandmarks(result.landmarks[0]);
+          drawTargetZone(lm);
+          analyzePose(lm);
+          const strokeColor = formColor();
+          if (!drawingUtils) drawingUtils = new DrawingUtils(ctx);
+          drawingUtils.drawConnectors(lm, PoseLandmarker.POSE_CONNECTIONS, {
+            color: strokeColor,
+            lineWidth: 3
+          });
+          drawingUtils.drawLandmarks(lm, {
+            color: "#f5f8ff",
+            lineWidth: 1,
+            radius: 3.5
+          });
+          [15, 16].forEach((idx) => {
+            const pt = lm[idx];
+            if (!visible(pt)) return;
+            ctx.beginPath();
+            ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 14, 0, Math.PI * 2);
+            ctx.strokeStyle = strokeColor;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 5, 0, Math.PI * 2);
+            ctx.fillStyle = strokeColor;
+            ctx.fill();
+          });
+        } else {
+          drawTargetZone(null);
+          hudFeedback.textContent = "No person detected";
+          setFormFeedback("warn", "No Person", "Step into the camera view");
+        }
+      }
+      rafId = requestAnimationFrame(loop);
+    }
+
+    async function startCamera() {
+      try {
+        startBtn.disabled = true;
+        await ensureModel();
+        setStatus("Requesting camera...");
+        // 640x480 cuts pixel upload & canvas cost by 4x with identical pose accuracy
+        // (MediaPipe internally resizes frames to 256x256 before inference)
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 60 }, facingMode: "user" },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        placeholder.style.display = "none";
+        hud.classList.add("visible");
+        sidePillEl.classList.add("visible");
+        zonePillEl.classList.add("visible");
+        fpsBadgeEl.classList.add("visible");
+        frameTimes = [];
+        running = true;
+        stopBtn.disabled = false;
+        setStatus("Tracking Live", "ready");
+        lastVideoTime = -1;
+        loop();
+      } catch (err) {
+        console.error(err);
+        setStatus("Error: " + (err.message || "Camera failed"), "error");
+        startBtn.disabled = false;
+      }
+    }
+
+    function stopCamera() {
+      running = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      placeholder.style.display = "flex";
+      hud.classList.remove("visible");
+      sidePillEl.classList.remove("visible");
+      zonePillEl.classList.remove("visible");
+      fpsBadgeEl.classList.remove("visible");
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      setStatus("Stopped");
+    }
+
+    function selectExercise(value) {
+      exerciseSelect.value = value;
+      const cfg = EXERCISES[value];
+      hudExercise.textContent = cfg.label;
+      tipBox.textContent = cfg.tip;
+      chipGrid.querySelectorAll(".ex-chip").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.value === value);
+      });
+      resetTrackingState();
+      syncRepDisplay();
+    }
+
+    function openProfileModal() {
+      profileNameInput.value = "";
+      profileModal.classList.add("open");
+      setTimeout(() => profileNameInput.focus(), 30);
+    }
+
+    function closeProfileModal() {
+      profileModal.classList.remove("open");
+    }
+
+    function addNewProfile() {
+      const raw = profileNameInput.value.trim();
+      if (!raw) return;
+      const cleanName = raw.slice(0, 24);
+      if (!store.profiles[cleanName]) {
+        store.profiles[cleanName] = { history: {}, byExercise: {} };
+      }
+      store.activeProfile = cleanName;
+      saveStore(store);
+      renderProfiles();
+      renderStreak();
+      resetTrackingState();
+      syncRepDisplay();
+      closeProfileModal();
+    }
+
+    profileSelect.addEventListener("change", () => {
+      store.activeProfile = profileSelect.value;
+      saveStore(store);
+      renderProfiles();
+      renderStreak();
+      resetTrackingState();
+      syncRepDisplay();
+    });
+
+    addProfileBtn.addEventListener("click", openProfileModal);
+    cancelProfileBtn.addEventListener("click", closeProfileModal);
+    saveProfileBtn.addEventListener("click", addNewProfile);
+    profileNameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") addNewProfile();
+      if (e.key === "Escape") closeProfileModal();
+    });
+    profileModal.addEventListener("click", (e) => {
+      if (e.target === profileModal) closeProfileModal();
+    });
+
+    delProfileBtn.addEventListener("click", () => {
+      const names = Object.keys(store.profiles);
+      if (names.length <= 1) return;
+      const target = store.activeProfile;
+      delete store.profiles[target];
+      store.activeProfile = Object.keys(store.profiles)[0];
+      saveStore(store);
+      renderProfiles();
+      renderStreak();
+      resetTrackingState();
+      syncRepDisplay();
+    });
+
+    chipGrid.addEventListener("click", (e) => {
+      const btn = e.target.closest(".ex-chip");
+      if (!btn) return;
+      selectExercise(btn.dataset.value);
+    });
+
+    exerciseSelect.addEventListener("change", () => selectExercise(exerciseSelect.value));
+
+    modelSelect.addEventListener("change", async () => {
+      if (!running) return;
+      try {
+        running = false;
+        if (rafId) cancelAnimationFrame(rafId);
+        await ensureModel();
+        running = true;
+        setStatus("Tracking Live", "ready");
+        lastVideoTime = -1;
+        loop();
+      } catch (err) {
+        setStatus("Model error: " + (err.message || "Failed"), "error");
+      }
+    });
+
+    startBtn.addEventListener("click", startCamera);
+    stopBtn.addEventListener("click", stopCamera);
+    resetBtn.addEventListener("click", resetState);
+  </script>
+</body>
+</html>
